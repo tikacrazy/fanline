@@ -23,6 +23,8 @@
 
 Fanline is a simple, native Objective-C menu bar app for checking your Mac's temperatures (CPU, GPU, SSD, Memory, Power, and more) at a glance — and optionally controlling fan speeds with custom curves.
 
+> Looking for CPU, GPU, RAM, network, disk, battery, and top apps instead? Check out [**Pulseline**](https://github.com/tikacrazy/pulseline).
+
 Reading temperatures and fan speeds requires **no administrator password** and **no background helper**. Only changing fan speeds installs a small privileged helper.
 
 ## ✨ Features
