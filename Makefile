@@ -46,10 +46,16 @@ version:
 	@echo $(VERSION)
 
 probe:
-	@echo "probe will be added in F1"
+	@mkdir -p $(BUILD_DIR)
+	@clang -fobjc-arc -O2 -Wall -mmacosx-version-min=14.0 -framework Foundation -framework IOKit -Isrc \
+		scripts/probe.m src/SMC.m src/HIDSensors.m src/SensorCatalog.m -o $(BUILD_DIR)/probe
+	@$(BUILD_DIR)/probe
 
 test:
-	@echo "tests will be added in F1"
+	@mkdir -p $(BUILD_DIR)
+	@clang -fobjc-arc -O2 -Wall -mmacosx-version-min=14.0 -framework Foundation -framework IOKit -Isrc \
+		tests/test_main.m src/SMC.m src/HIDSensors.m src/SensorCatalog.m -o $(BUILD_DIR)/test_runner
+	@$(BUILD_DIR)/test_runner
 
 help:
 	@echo "make           Build $(APP_NAME).app into $(BUILD_DIR)/"
