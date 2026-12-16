@@ -19,6 +19,7 @@ extern NSString * const FanlineSensorsDidUpdateNotification;
 @interface SensorMonitor : NSObject
 
 @property (nonatomic, strong, readonly, nullable) SensorSnapshot *latestSnapshot;
+@property (nonatomic, assign) BOOL fullScanEnabled;
 
 + (instancetype)sharedMonitor;
 - (void)start;

@@ -443,7 +443,7 @@
 
 @end
 
-@interface StatusItemController ()
+@interface StatusItemController () <NSPopoverDelegate>
 @property (nonatomic, strong) NSStatusItem *statusItem;
 @property (nonatomic, strong) NSPopover *popover;
 @property (nonatomic, strong) FanlinePopoverViewController *popoverVC;
@@ -474,6 +474,7 @@
         _popover = [[NSPopover alloc] init];
         _popover.contentViewController = _popoverVC;
         _popover.behavior = NSPopoverBehaviorTransient;
+        _popover.delegate = self;
 
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                  selector:@selector(onSensorsUpdated:)
@@ -563,10 +564,19 @@
     }
 }
 
+- (void)popoverWillShow:(NSNotification *)notification {
+    [SensorMonitor sharedMonitor].fullScanEnabled = YES;
+}
+
+- (void)popoverDidClose:(NSNotification *)notification {
+    [SensorMonitor sharedMonitor].fullScanEnabled = NO;
+}
+
 - (void)togglePopover:(id)sender {
     if (_popover.isShown) {
         [self closePopover];
     } else {
+        [SensorMonitor sharedMonitor].fullScanEnabled = YES;
         [_popoverVC updateWithSnapshot:[SensorMonitor sharedMonitor].latestSnapshot];
         [_popover showRelativeToRect:_statusItem.button.bounds ofView:_statusItem.button preferredEdge:NSRectEdgeMinY];
         [NSApp activateIgnoringOtherApps:YES];

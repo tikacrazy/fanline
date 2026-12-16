@@ -10,6 +10,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface HIDSensors : NSObject
 
 + (NSArray<HIDSensorReading *> *)readTemperatureSensors;
++ (NSArray<HIDSensorReading *> *)readTemperatureSensorsMatchingNames:(nullable NSSet<NSString *> *)names
+                                                  includeCPUSensors:(BOOL)includeCPUSensors;
 
 @end
 

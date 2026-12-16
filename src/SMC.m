@@ -364,11 +364,16 @@ BOOL SMCEncodeValue(double value, uint32_t dataType, uint32_t dataSize, uint8_t 
 }
 
 - (NSArray<SMCReading *> *)readTemperatureSensors {
-    NSArray<NSString *> *keys = [self discoverTemperatureKeys];
+    return [self readTemperatureSensorsForKeys:nil];
+}
+
+- (NSArray<SMCReading *> *)readTemperatureSensorsForKeys:(nullable NSSet<NSString *> *)filterKeys {
+    NSArray<NSString *> *keys = filterKeys ? filterKeys.allObjects : [self discoverTemperatureKeys];
     if (keys.count == 0) return @[];
 
     NSMutableArray<SMCReading *> *readings = [NSMutableArray array];
     for (NSString *key in keys) {
+        if (key.length != 4) continue;
         double val = 0;
         if ([self readDoubleForKey:key value:&val]) {
             if (isfinite(val) && val > 1.0 && val < 150.0) {

@@ -174,12 +174,17 @@
 }
 
 - (void)showSettings {
+    [SensorMonitor sharedMonitor].fullScanEnabled = YES;
     [self syncFromDefaults];
     [[HelperClient sharedClient] refreshStatusWithCompletion:nil];
     [self showWindow:nil];
     [self.window center];
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+}
+
+- (void)windowWillClose:(NSNotification *)notification {
+    [SensorMonitor sharedMonitor].fullScanEnabled = NO;
 }
 
 - (void)windowWillLoad {

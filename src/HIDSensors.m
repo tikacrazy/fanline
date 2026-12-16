@@ -17,62 +17,98 @@ typedef double (*HIDEventGetFloatFunc)(IOHIDEventRef, int32_t);
 @implementation HIDSensorReading
 @end
 
+@interface HIDSensorEntryRef : NSObject
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic, assign) IOHIDServiceClientRef service;
+@property (nonatomic, assign) BOOL isCPUSensor;
+@end
+
+@implementation HIDSensorEntryRef
+@end
+
 @implementation HIDSensors
 
 + (NSArray<HIDSensorReading *> *)readTemperatureSensors {
+    return [self readTemperatureSensorsMatchingNames:nil includeCPUSensors:YES];
+}
+
++ (NSArray<HIDSensorReading *> *)readTemperatureSensorsMatchingNames:(nullable NSSet<NSString *> *)names
+                                                  includeCPUSensors:(BOOL)includeCPUSensors {
     static HIDCreateFunc fnCreate = NULL;
     static HIDSetMatchingFunc fnSetMatching = NULL;
     static HIDCopyServicesFunc fnCopyServices = NULL;
     static HIDServiceCopyPropFunc fnCopyProp = NULL;
     static HIDServiceCopyEventFunc fnCopyEvent = NULL;
     static HIDEventGetFloatFunc fnGetFloat = NULL;
+    static IOHIDEventSystemClientRef sClient = NULL;
+    static CFArrayRef sServices = NULL;
+    static NSArray<HIDSensorEntryRef *> *sCachedEntries = nil;
+    static NSLock *sLock = nil;
+
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
+        sLock = [[NSLock alloc] init];
         fnCreate = (HIDCreateFunc)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
         fnSetMatching = (HIDSetMatchingFunc)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientSetMatching");
         fnCopyServices = (HIDCopyServicesFunc)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCopyServices");
         fnCopyProp = (HIDServiceCopyPropFunc)dlsym(RTLD_DEFAULT, "IOHIDServiceClientCopyProperty");
         fnCopyEvent = (HIDServiceCopyEventFunc)dlsym(RTLD_DEFAULT, "IOHIDServiceClientCopyEvent");
         fnGetFloat = (HIDEventGetFloatFunc)dlsym(RTLD_DEFAULT, "IOHIDEventGetFloatValue");
+
+        if (fnCreate && fnSetMatching && fnCopyServices && fnCopyProp) {
+            sClient = fnCreate(kCFAllocatorDefault);
+            if (sClient) {
+                NSDictionary *matching = @{
+                    @"PrimaryUsagePage": @(0xff00),
+                    @"PrimaryUsage": @(5)
+                };
+                fnSetMatching(sClient, (__bridge CFDictionaryRef)matching);
+                sServices = fnCopyServices(sClient);
+                if (sServices) {
+                    NSMutableArray<HIDSensorEntryRef *> *list = [NSMutableArray array];
+                    CFIndex count = CFArrayGetCount(sServices);
+                    for (CFIndex i = 0; i < count; i++) {
+                        IOHIDServiceClientRef svc = (IOHIDServiceClientRef)CFArrayGetValueAtIndex(sServices, i);
+                        if (!svc) continue;
+                        CFTypeRef prop = fnCopyProp(svc, CFSTR("Product"));
+                        NSString *name = nil;
+                        if (prop && CFGetTypeID(prop) == CFStringGetTypeID()) {
+                            name = [(__bridge NSString *)prop copy];
+                        }
+                        if (prop) CFRelease(prop);
+                        if (name.length == 0) continue;
+
+                        HIDSensorEntryRef *entry = [[HIDSensorEntryRef alloc] init];
+                        entry.name = name;
+                        entry.service = svc;
+                        entry.isCPUSensor = ([name hasPrefix:@"PMU tdie"] ||
+                                             [name hasPrefix:@"pACC"] ||
+                                             [name hasPrefix:@"eACC"]);
+                        [list addObject:entry];
+                    }
+                    sCachedEntries = [list copy];
+                }
+            }
+        }
     });
 
-    if (!fnCreate || !fnSetMatching || !fnCopyServices || !fnCopyProp || !fnCopyEvent || !fnGetFloat) {
-        return @[];
-    }
-
-    IOHIDEventSystemClientRef client = fnCreate(kCFAllocatorDefault);
-    if (!client) return @[];
-
-    NSDictionary *matching = @{
-        @"PrimaryUsagePage": @(0xff00),
-        @"PrimaryUsage": @(5)
-    };
-    fnSetMatching(client, (__bridge CFDictionaryRef)matching);
-
-    CFArrayRef services = fnCopyServices(client);
-    if (!services) {
-        CFRelease(client);
+    if (!fnCopyEvent || !fnGetFloat || sCachedEntries.count == 0) {
         return @[];
     }
 
     NSMutableArray<HIDSensorReading *> *results = [NSMutableArray array];
-    CFIndex count = CFArrayGetCount(services);
     const int64_t kIOHIDEventTypeTemperature = 15;
     const int32_t kIOHIDEventFieldTemperatureLevel = (int32_t)(kIOHIDEventTypeTemperature << 16);
+    BOOL readAll = (names == nil);
 
-    for (CFIndex i = 0; i < count; i++) {
-        IOHIDServiceClientRef service = (IOHIDServiceClientRef)CFArrayGetValueAtIndex(services, i);
-        if (!service) continue;
-
-        CFTypeRef prop = fnCopyProp(service, CFSTR("Product"));
-        NSString *name = nil;
-        if (prop && CFGetTypeID(prop) == CFStringGetTypeID()) {
-            name = [(__bridge NSString *)prop copy];
+    [sLock lock];
+    for (HIDSensorEntryRef *entry in sCachedEntries) {
+        if (!readAll) {
+            BOOL wanted = (includeCPUSensors && entry.isCPUSensor) || [names containsObject:entry.name];
+            if (!wanted) continue;
         }
-        if (prop) CFRelease(prop);
-        if (name.length == 0) continue;
 
-        IOHIDEventRef event = fnCopyEvent(service, kIOHIDEventTypeTemperature, 0, 0);
+        IOHIDEventRef event = fnCopyEvent(entry.service, kIOHIDEventTypeTemperature, 0, 0);
         if (!event) continue;
 
         double temp = fnGetFloat(event, kIOHIDEventFieldTemperatureLevel);
@@ -80,14 +116,13 @@ typedef double (*HIDEventGetFloatFunc)(IOHIDEventRef, int32_t);
 
         if (isfinite(temp) && temp > -20.0 && temp < 150.0) {
             HIDSensorReading *reading = [[HIDSensorReading alloc] init];
-            reading.name = name;
+            reading.name = entry.name;
             reading.temperature = temp;
             [results addObject:reading];
         }
     }
+    [sLock unlock];
 
-    CFRelease(services);
-    CFRelease(client);
     return results;
 }
 

@@ -61,6 +61,7 @@ typedef struct {
 - (NSInteger)fanCount;
 - (NSArray<SMCFanInfo *> *)readFans;
 - (NSArray<SMCReading *> *)readTemperatureSensors;
+- (NSArray<SMCReading *> *)readTemperatureSensorsForKeys:(nullable NSSet<NSString *> *)keys;
 
 #ifdef FANLINE_ENABLE_SMC_WRITE
 - (BOOL)writeBytes:(const uint8_t *)bytes size:(uint32_t)size forKey:(NSString *)key;

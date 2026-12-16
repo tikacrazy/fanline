@@ -15,9 +15,10 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
 
 @implementation SensorMonitor {
     dispatch_queue_t _workQueue;
-    dispatch_source_t _timer;
+    NSTimer *_timer;
     SMCConnection *_smc;
     BOOL _running;
+    BOOL _isSampling;
 }
 
 + (instancetype)sharedMonitor {
@@ -46,6 +47,14 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
     [self stop];
 }
 
+- (void)setFullScanEnabled:(BOOL)fullScanEnabled {
+    if (_fullScanEnabled == fullScanEnabled) return;
+    _fullScanEnabled = fullScanEnabled;
+    if (fullScanEnabled && _running) {
+        [self refreshNow];
+    }
+}
+
 - (void)onPrefsChanged:(NSNotification *)note {
     if (_running) {
         [self scheduleTimer];
@@ -63,7 +72,7 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
 - (void)stop {
     _running = NO;
     if (_timer) {
-        dispatch_source_cancel(_timer);
+        [_timer invalidate];
         _timer = nil;
     }
     dispatch_async(_workQueue, ^{
@@ -74,37 +83,79 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
 
 - (void)scheduleTimer {
     if (_timer) {
-        dispatch_source_cancel(_timer);
+        [_timer invalidate];
         _timer = nil;
     }
     NSTimeInterval interval = [FanlinePrefs pollIntervalSeconds];
-    uint64_t ns = (uint64_t)(interval * NSEC_PER_SEC);
-    uint64_t leeway = (uint64_t)(0.2 * NSEC_PER_SEC);
-
-    _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, _workQueue);
-    dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, ns), ns, leeway);
     __weak typeof(self) weakSelf = self;
-    dispatch_source_set_event_handler(_timer, ^{
-        [weakSelf sampleOnWorkQueue];
-    });
-    dispatch_resume(_timer);
+    _timer = [NSTimer scheduledTimerWithTimeInterval:interval repeats:YES block:^(NSTimer * _Nonnull timer) {
+        [weakSelf refreshNow];
+    }];
+    _timer.tolerance = 0.5;
 }
 
 - (void)refreshNow {
+    BOOL fullScan = _fullScanEnabled;
+    NSMutableSet<NSString *> *wantedKeys = [self collectWantedSensorKeys];
     __weak typeof(self) weakSelf = self;
     dispatch_async(_workQueue, ^{
-        [weakSelf sampleOnWorkQueue];
+        [weakSelf sampleOnWorkQueueFullScan:fullScan wantedKeys:wantedKeys];
     });
 }
 
-- (void)sampleOnWorkQueue {
+- (NSMutableSet<NSString *> *)collectWantedSensorKeys {
+    NSMutableSet<NSString *> *keys = [NSMutableSet set];
+    NSString *menuKey = [FanlinePrefs menuSensorKey];
+    if (menuKey.length > 0) {
+        [keys addObject:menuKey];
+    }
+
+    NSDictionary *fanConfigs = [[NSUserDefaults standardUserDefaults] dictionaryForKey:FanlineFanConfigsKey];
+    if ([fanConfigs isKindOfClass:[NSDictionary class]]) {
+        for (NSString *fanId in fanConfigs) {
+            NSDictionary *cfg = fanConfigs[fanId];
+            if (![cfg isKindOfClass:[NSDictionary class]]) continue;
+            NSInteger mode = [cfg[@"mode"] integerValue];
+            if (mode == 2) { // Sensor-based
+                NSString *sk = cfg[@"sensorKey"];
+                if ([sk isKindOfClass:[NSString class]] && sk.length > 0) {
+                    [keys addObject:sk];
+                }
+            }
+        }
+    }
+    return keys;
+}
+
+- (void)sampleOnWorkQueueFullScan:(BOOL)fullScan wantedKeys:(NSSet<NSString *> *)wantedKeys {
+    if (_isSampling) return;
+    _isSampling = YES;
+
     if (!_smc) {
         _smc = [SMCConnection open];
     }
 
     NSArray<SMCFanInfo *> *fans = _smc ? [_smc readFans] : @[];
-    NSArray<HIDSensorReading *> *hid = [HIDSensors readTemperatureSensors];
-    NSArray<SMCReading *> *smcTemps = _smc ? [_smc readTemperatureSensors] : @[];
+    NSArray<HIDSensorReading *> *hid = nil;
+    NSArray<SMCReading *> *smcTemps = nil;
+
+    if (fullScan) {
+        hid = [HIDSensors readTemperatureSensors];
+        smcTemps = _smc ? [_smc readTemperatureSensors] : @[];
+    } else {
+        hid = [HIDSensors readTemperatureSensorsMatchingNames:wantedKeys includeCPUSensors:YES];
+
+        // Only read specific 4-char SMC keys if requested (plus Intel fallback if HID returned no CPU sensors).
+        NSMutableSet<NSString *> *smcKeys = [NSMutableSet set];
+        for (NSString *k in wantedKeys) {
+            if (k.length == 4) [smcKeys addObject:k];
+        }
+        if (hid.count == 0) {
+            [smcKeys addObjectsFromArray:@[@"TC0P", @"TC0D", @"TC0E", @"TC0F"]];
+        }
+        smcTemps = (_smc && smcKeys.count > 0) ? [_smc readTemperatureSensorsForKeys:smcKeys] : @[];
+    }
+
     NSArray<SensorEntry *> *entries = [SensorCatalog catalogFromHID:hid SMC:smcTemps];
     NSArray<SensorGroupSummary *> *groups = [SensorCatalog groupedSummariesFromEntries:entries];
 
@@ -114,6 +165,8 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
     snap.groups = groups;
     snap.cpuAverageCelsius = [SensorCatalog cpuAverageCelsiusFromEntries:entries];
     snap.cpuMaxCelsius = [SensorCatalog cpuMaxCelsiusFromEntries:entries];
+
+    _isSampling = NO;
 
     dispatch_async(dispatch_get_main_queue(), ^{
         self->_latestSnapshot = snap;
