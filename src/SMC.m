@@ -153,6 +153,10 @@ BOOL SMCEncodeValue(double value, uint32_t dataType, uint32_t dataSize, uint8_t 
     io_connect_t _conn;
     NSMutableDictionary<NSString *, SMCCachedKeyInfo *> *_keyInfoCache;
     NSArray<NSString *> *_cachedTempKeys;
+    NSInteger _cachedFanCount;
+    NSMutableDictionary<NSNumber *, NSString *> *_cachedFanNames;
+    NSMutableDictionary<NSNumber *, NSNumber *> *_cachedFanMin;
+    NSMutableDictionary<NSNumber *, NSNumber *> *_cachedFanMax;
     NSLock *_lock;
 }
 
@@ -177,6 +181,10 @@ BOOL SMCEncodeValue(double value, uint32_t dataType, uint32_t dataSize, uint8_t 
     if (self) {
         _conn = conn;
         _keyInfoCache = [NSMutableDictionary dictionary];
+        _cachedFanCount = -1;
+        _cachedFanNames = [NSMutableDictionary dictionary];
+        _cachedFanMin = [NSMutableDictionary dictionary];
+        _cachedFanMax = [NSMutableDictionary dictionary];
         _lock = [[NSLock alloc] init];
     }
     return self;
@@ -287,10 +295,12 @@ BOOL SMCEncodeValue(double value, uint32_t dataType, uint32_t dataSize, uint8_t 
 }
 
 - (NSInteger)fanCount {
+    if (_cachedFanCount >= 0) return _cachedFanCount;
     double val = 0;
     if (![self readDoubleForKey:@"FNum" value:&val]) return 0;
     if (val < 0 || val > 16) return 0;
-    return (NSInteger)llround(val);
+    _cachedFanCount = (NSInteger)llround(val);
+    return _cachedFanCount;
 }
 
 - (NSArray<SMCFanInfo *> *)readFans {
@@ -301,15 +311,34 @@ BOOL SMCEncodeValue(double value, uint32_t dataType, uint32_t dataSize, uint8_t 
     for (NSInteger i = 0; i < count; i++) {
         SMCFanInfo *fan = [[SMCFanInfo alloc] init];
         fan.index = i;
+        NSNumber *idxKey = @(i);
 
-        NSString *idKey = [NSString stringWithFormat:@"F%ldID", (long)i];
-        NSString *name = [self readStringForKey:idKey];
-        fan.name = (name.length > 0) ? name : [NSString stringWithFormat:@"Fan %ld", (long)(i + 1)];
+        NSString *name = _cachedFanNames[idxKey];
+        if (!name) {
+            NSString *idKey = [NSString stringWithFormat:@"F%ldID", (long)i];
+            NSString *rawName = [self readStringForKey:idKey];
+            name = (rawName.length > 0) ? rawName : [NSString stringWithFormat:@"Fan %ld", (long)(i + 1)];
+            _cachedFanNames[idxKey] = name;
+        }
+        fan.name = name;
 
         double v = 0;
         if ([self readDoubleForKey:[NSString stringWithFormat:@"F%ldAc", (long)i] value:&v]) fan.actualRPM = v;
-        if ([self readDoubleForKey:[NSString stringWithFormat:@"F%ldMn", (long)i] value:&v]) fan.minRPM = v;
-        if ([self readDoubleForKey:[NSString stringWithFormat:@"F%ldMx", (long)i] value:&v]) fan.maxRPM = v;
+
+        if (_cachedFanMin[idxKey]) {
+            fan.minRPM = _cachedFanMin[idxKey].doubleValue;
+        } else if ([self readDoubleForKey:[NSString stringWithFormat:@"F%ldMn", (long)i] value:&v]) {
+            fan.minRPM = v;
+            _cachedFanMin[idxKey] = @(v);
+        }
+
+        if (_cachedFanMax[idxKey]) {
+            fan.maxRPM = _cachedFanMax[idxKey].doubleValue;
+        } else if ([self readDoubleForKey:[NSString stringWithFormat:@"F%ldMx", (long)i] value:&v]) {
+            fan.maxRPM = v;
+            _cachedFanMax[idxKey] = @(v);
+        }
+
         if ([self readDoubleForKey:[NSString stringWithFormat:@"F%ldTg", (long)i] value:&v]) fan.targetRPM = v;
         if ([self readDoubleForKey:[NSString stringWithFormat:@"F%ldMd", (long)i] value:&v]) fan.isManual = (v >= 0.5);
 

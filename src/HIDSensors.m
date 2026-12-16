@@ -43,6 +43,8 @@ typedef double (*HIDEventGetFloatFunc)(IOHIDEventRef, int32_t);
     static IOHIDEventSystemClientRef sClient = NULL;
     static CFArrayRef sServices = NULL;
     static NSArray<HIDSensorEntryRef *> *sCachedEntries = nil;
+    static NSArray<HIDSensorEntryRef *> *sCPUEntries = nil;
+    static NSDictionary<NSString *, HIDSensorEntryRef *> *sByName = nil;
     static NSLock *sLock = nil;
 
     static dispatch_once_t onceToken;
@@ -66,6 +68,8 @@ typedef double (*HIDEventGetFloatFunc)(IOHIDEventRef, int32_t);
                 sServices = fnCopyServices(sClient);
                 if (sServices) {
                     NSMutableArray<HIDSensorEntryRef *> *list = [NSMutableArray array];
+                    NSMutableArray<HIDSensorEntryRef *> *cpuList = [NSMutableArray array];
+                    NSMutableDictionary<NSString *, HIDSensorEntryRef *> *byName = [NSMutableDictionary dictionary];
                     CFIndex count = CFArrayGetCount(sServices);
                     for (CFIndex i = 0; i < count; i++) {
                         IOHIDServiceClientRef svc = (IOHIDServiceClientRef)CFArrayGetValueAtIndex(sServices, i);
@@ -85,8 +89,12 @@ typedef double (*HIDEventGetFloatFunc)(IOHIDEventRef, int32_t);
                                              [name hasPrefix:@"pACC"] ||
                                              [name hasPrefix:@"eACC"]);
                         [list addObject:entry];
+                        if (!byName[name]) byName[name] = entry;
+                        if (entry.isCPUSensor) [cpuList addObject:entry];
                     }
                     sCachedEntries = [list copy];
+                    sCPUEntries = [cpuList copy];
+                    sByName = [byName copy];
                 }
             }
         }
@@ -96,18 +104,35 @@ typedef double (*HIDEventGetFloatFunc)(IOHIDEventRef, int32_t);
         return @[];
     }
 
-    NSMutableArray<HIDSensorReading *> *results = [NSMutableArray array];
+    NSArray<HIDSensorEntryRef *> *targets = nil;
+    if (names == nil) {
+        targets = sCachedEntries;
+    } else {
+        NSMutableArray<HIDSensorEntryRef *> *filtered = [NSMutableArray array];
+        NSMutableSet<NSString *> *seen = [NSMutableSet set];
+        if (includeCPUSensors) {
+            for (HIDSensorEntryRef *e in sCPUEntries) {
+                [filtered addObject:e];
+                [seen addObject:e.name];
+            }
+        }
+        for (NSString *n in names) {
+            if ([seen containsObject:n]) continue;
+            HIDSensorEntryRef *e = sByName[n];
+            if (e) {
+                [filtered addObject:e];
+                [seen addObject:n];
+            }
+        }
+        targets = filtered;
+    }
+
+    NSMutableArray<HIDSensorReading *> *results = [NSMutableArray arrayWithCapacity:targets.count];
     const int64_t kIOHIDEventTypeTemperature = 15;
     const int32_t kIOHIDEventFieldTemperatureLevel = (int32_t)(kIOHIDEventTypeTemperature << 16);
-    BOOL readAll = (names == nil);
 
     [sLock lock];
-    for (HIDSensorEntryRef *entry in sCachedEntries) {
-        if (!readAll) {
-            BOOL wanted = (includeCPUSensors && entry.isCPUSensor) || [names containsObject:entry.name];
-            if (!wanted) continue;
-        }
-
+    for (HIDSensorEntryRef *entry in targets) {
         IOHIDEventRef event = fnCopyEvent(entry.service, kIOHIDEventTypeTemperature, 0, 0);
         if (!event) continue;
 

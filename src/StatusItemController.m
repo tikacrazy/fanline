@@ -452,6 +452,9 @@
 @property (nonatomic, strong) NSPopover *popover;
 @property (nonatomic, strong) FanlinePopoverViewController *popoverVC;
 @property (nonatomic, strong) id eventMonitor;
+@property (nonatomic, copy) NSString *lastStatusText;
+@property (nonatomic, assign) NSInteger lastColorLevel;
+@property (nonatomic, assign) FanlineMenuDisplayStyle lastDisplayStyle;
 @end
 
 @implementation StatusItemController
@@ -509,29 +512,37 @@
     NSStatusBarButton *btn = _statusItem.button;
     if (!btn) return;
 
-    NSImage *img = [NSImage imageWithSystemSymbolName:@"fan" accessibilityDescription:@"Fanline"];
-    if (!img) {
-        img = [NSImage imageWithSystemSymbolName:@"thermometer.medium" accessibilityDescription:@"Fanline"];
-    }
-    if (img) {
-        [img setTemplate:YES];
-        btn.image = img;
-        btn.imagePosition = NSImageLeft;
+    if (!btn.image) {
+        NSImage *img = [NSImage imageWithSystemSymbolName:@"fan" accessibilityDescription:@"Fanline"];
+        if (!img) {
+            img = [NSImage imageWithSystemSymbolName:@"thermometer.medium" accessibilityDescription:@"Fanline"];
+        }
+        if (img) {
+            [img setTemplate:YES];
+            btn.image = img;
+            btn.imagePosition = NSImageLeft;
+        }
     }
 
     NSString *sensorKey = [FanlinePrefs menuSensorKey];
     SensorEntry *selected = [snapshot sensorForRawKey:sensorKey];
     NSNumber *tempNum = selected ? @(selected.celsius) : snapshot.cpuAverageCelsius;
     if (!tempNum) {
-        btn.title = @" --°";
+        if (![_lastStatusText isEqualToString:@" --°"]) {
+            _lastStatusText = @" --°";
+            btn.title = @" --°";
+        }
         return;
     }
 
     double celsius = tempNum.doubleValue;
+    NSInteger colorLevel = 0;
     NSColor *textColor = [NSColor labelColor];
     if (celsius >= [FanlinePrefs redThresholdCelsius]) {
+        colorLevel = 2;
         textColor = [NSColor systemRedColor];
     } else if (celsius >= [FanlinePrefs orangeThresholdCelsius]) {
+        colorLevel = 1;
         textColor = [NSColor systemOrangeColor];
     }
 
@@ -539,29 +550,38 @@
     SMCFanInfo *primaryFan = snapshot.fans.firstObject;
     FanlineMenuDisplayStyle style = [FanlinePrefs menuDisplayStyle];
 
+    NSString *displayText = nil;
     if (style == FanlineMenuDisplayStyleTwoLines && primaryFan) {
-        NSString *line2 = [FanlinePrefs formatRPM:primaryFan.actualRPM];
-        NSString *combined = [NSString stringWithFormat:@"%@\n%@", tempStr, line2];
+        displayText = [NSString stringWithFormat:@"%@\n%@", tempStr, [FanlinePrefs formatRPM:primaryFan.actualRPM]];
+    } else if (style == FanlineMenuDisplayStyleTempAndRPM && primaryFan) {
+        displayText = [NSString stringWithFormat:@" %@ · %@", tempStr, [FanlinePrefs formatRPM:primaryFan.actualRPM]];
+    } else {
+        displayText = [NSString stringWithFormat:@" %@", tempStr];
+    }
+
+    if ([_lastStatusText isEqualToString:displayText] &&
+        _lastColorLevel == colorLevel &&
+        _lastDisplayStyle == style) {
+        return;
+    }
+
+    _lastStatusText = displayText;
+    _lastColorLevel = colorLevel;
+    _lastDisplayStyle = style;
+
+    if (style == FanlineMenuDisplayStyleTwoLines && primaryFan) {
         NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
         ps.maximumLineHeight = 10.5;
         ps.minimumLineHeight = 10.5;
         ps.alignment = NSTextAlignmentCenter;
 
-        NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] initWithString:combined attributes:@{
+        btn.attributedTitle = [[NSAttributedString alloc] initWithString:displayText attributes:@{
             NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:9.5 weight:NSFontWeightMedium],
             NSForegroundColorAttributeName: textColor,
             NSParagraphStyleAttributeName: ps
         }];
-        btn.attributedTitle = attr;
-    } else if (style == FanlineMenuDisplayStyleTempAndRPM && primaryFan) {
-        NSString *text = [NSString stringWithFormat:@" %@ · %@", tempStr, [FanlinePrefs formatRPM:primaryFan.actualRPM]];
-        btn.attributedTitle = [[NSAttributedString alloc] initWithString:text attributes:@{
-            NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:12.5 weight:NSFontWeightMedium],
-            NSForegroundColorAttributeName: textColor
-        }];
     } else {
-        NSString *text = [NSString stringWithFormat:@" %@", tempStr];
-        btn.attributedTitle = [[NSAttributedString alloc] initWithString:text attributes:@{
+        btn.attributedTitle = [[NSAttributedString alloc] initWithString:displayText attributes:@{
             NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:12.5 weight:NSFontWeightMedium],
             NSForegroundColorAttributeName: textColor
         }];

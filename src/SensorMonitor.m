@@ -19,6 +19,7 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
     SMCConnection *_smc;
     BOOL _running;
     BOOL _isSampling;
+    NSUInteger _pollTick;
 }
 
 + (instancetype)sharedMonitor {
@@ -143,9 +144,21 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
         hid = [HIDSensors readTemperatureSensors];
         smcTemps = _smc ? [_smc readTemperatureSensors] : @[];
     } else {
-        hid = [HIDSensors readTemperatureSensorsMatchingNames:wantedKeys includeCPUSensors:YES];
+        // Read full CPU die group every ~10s for 100°C protection; in between only poll 2 representative CPU die sensors + wanted keys.
+        NSTimeInterval interval = [FanlinePrefs pollIntervalSeconds];
+        NSUInteger fullCPUEvery = (interval <= 1.5) ? 10 : ((interval >= 4.0) ? 2 : 5);
+        BOOL includeFullCPU = ((_pollTick % fullCPUEvery) == 0);
+        _pollTick++;
 
-        // Only read specific 4-char SMC keys if requested (plus Intel fallback if HID returned no CPU sensors).
+        NSMutableSet<NSString *> *hidNames = [wantedKeys mutableCopy];
+        if (!includeFullCPU && ([hidNames containsObject:@"power_manager_die_average"] || hidNames.count == 0)) {
+            [hidNames addObject:@"PMU tdie1"];
+            [hidNames addObject:@"PMU tdie8"];
+        }
+
+        hid = [HIDSensors readTemperatureSensorsMatchingNames:hidNames includeCPUSensors:includeFullCPU];
+
+        // Only read specific 4-char SMC keys if requested (plus Intel fallback if HID returned no sensors).
         NSMutableSet<NSString *> *smcKeys = [NSMutableSet set];
         for (NSString *k in wantedKeys) {
             if (k.length == 4) [smcKeys addObject:k];
