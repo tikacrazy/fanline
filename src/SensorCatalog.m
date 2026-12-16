@@ -301,3 +301,16 @@
 }
 
 @end
+
+double FanlineComputeSmoothedAverage(double fullAvg, double repAvgBaseline, double repAvgNow) {
+    if (!isfinite(repAvgNow)) return isfinite(fullAvg) ? fullAvg : 0.0;
+    if (!isfinite(fullAvg) || !isfinite(repAvgBaseline)) return repAvgNow;
+    return fullAvg + (repAvgNow - repAvgBaseline);
+}
+
+double FanlineComputeSmoothedMax(double fullMax, double repMaxBaseline, double repMaxNow) {
+    if (!isfinite(repMaxNow)) return isfinite(fullMax) ? fullMax : 0.0;
+    if (!isfinite(fullMax) || !isfinite(repMaxBaseline)) return repMaxNow;
+    double est = fullMax + (repMaxNow - repMaxBaseline);
+    return (est < repMaxNow) ? repMaxNow : est;
+}

@@ -46,6 +46,10 @@ typedef NS_ENUM(NSInteger, SensorGroup) {
 + (nullable NSNumber *)cpuAverageCelsiusFromEntries:(NSArray<SensorEntry *> *)entries;
 + (nullable NSNumber *)cpuMaxCelsiusFromEntries:(NSArray<SensorEntry *> *)entries;
 
+/// Pure offset-adjusted smoothing between full CPU scans.
+double FanlineComputeSmoothedAverage(double fullAvg, double repAvgBaseline, double repAvgNow);
+double FanlineComputeSmoothedMax(double fullMax, double repMaxBaseline, double repMaxNow);
+
 @end
 
 NS_ASSUME_NONNULL_END

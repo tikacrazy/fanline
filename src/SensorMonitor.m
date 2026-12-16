@@ -20,6 +20,11 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
     BOOL _running;
     BOOL _isSampling;
     NSUInteger _pollTick;
+    BOOL _hasCPUBaseline;
+    double _baselineFullAvg;
+    double _baselineRepAvg;
+    double _baselineFullMax;
+    double _baselineRepMax;
 }
 
 + (instancetype)sharedMonitor {
@@ -139,6 +144,7 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
     NSArray<SMCFanInfo *> *fans = _smc ? [_smc readFans] : @[];
     NSArray<HIDSensorReading *> *hid = nil;
     NSArray<SMCReading *> *smcTemps = nil;
+    BOOL isFullCPUScan = fullScan;
 
     if (fullScan) {
         hid = [HIDSensors readTemperatureSensors];
@@ -149,6 +155,7 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
         NSUInteger fullCPUEvery = (interval <= 1.5) ? 10 : ((interval >= 4.0) ? 2 : 5);
         BOOL includeFullCPU = ((_pollTick % fullCPUEvery) == 0);
         _pollTick++;
+        isFullCPUScan = includeFullCPU;
 
         NSMutableSet<NSString *> *hidNames = [wantedKeys mutableCopy];
         if (!includeFullCPU && ([hidNames containsObject:@"power_manager_die_average"] || hidNames.count == 0)) {
@@ -170,14 +177,61 @@ NSString * const FanlineSensorsDidUpdateNotification = @"FanlineSensorsDidUpdate
     }
 
     NSArray<SensorEntry *> *entries = [SensorCatalog catalogFromHID:hid SMC:smcTemps];
+
+    // Compute representative CPU values (PMU tdie1, PMU tdie8) to keep average/max smooth between full scans.
+    double repSum = 0.0;
+    NSInteger repCount = 0;
+    double repMax = -INFINITY;
+    for (SensorEntry *e in entries) {
+        if ([e.rawKey isEqualToString:@"PMU tdie1"] || [e.rawKey isEqualToString:@"PMU tdie8"]) {
+            repSum += e.celsius;
+            repCount++;
+            if (e.celsius > repMax) repMax = e.celsius;
+        }
+    }
+
+    NSNumber *cpuAvg = [SensorCatalog cpuAverageCelsiusFromEntries:entries];
+    NSNumber *cpuMax = [SensorCatalog cpuMaxCelsiusFromEntries:entries];
+
+    if (repCount > 0 && cpuAvg && cpuMax) {
+        double repAvgNow = repSum / (double)repCount;
+        if (isFullCPUScan || !_hasCPUBaseline) {
+            _baselineFullAvg = cpuAvg.doubleValue;
+            _baselineRepAvg = repAvgNow;
+            _baselineFullMax = cpuMax.doubleValue;
+            _baselineRepMax = repMax;
+            _hasCPUBaseline = YES;
+        } else {
+            double smoothedAvg = FanlineComputeSmoothedAverage(_baselineFullAvg, _baselineRepAvg, repAvgNow);
+            double smoothedMax = FanlineComputeSmoothedMax(_baselineFullMax, _baselineRepMax, repMax);
+            cpuAvg = @(smoothedAvg);
+            cpuMax = @(smoothedMax);
+            for (SensorEntry *e in entries) {
+                if ([e.rawKey isEqualToString:@"power_manager_die_average"]) {
+                    e.celsius = smoothedAvg;
+                    break;
+                }
+            }
+        }
+    }
+
     NSArray<SensorGroupSummary *> *groups = [SensorCatalog groupedSummariesFromEntries:entries];
+    if (cpuAvg && cpuMax) {
+        for (SensorGroupSummary *g in groups) {
+            if (g.group == SensorGroupCPU) {
+                g.representativeCelsius = cpuAvg.doubleValue;
+                g.maxCelsius = cpuMax.doubleValue;
+                break;
+            }
+        }
+    }
 
     SensorSnapshot *snap = [[SensorSnapshot alloc] init];
     snap.fans = fans;
     snap.sensors = entries;
     snap.groups = groups;
-    snap.cpuAverageCelsius = [SensorCatalog cpuAverageCelsiusFromEntries:entries];
-    snap.cpuMaxCelsius = [SensorCatalog cpuMaxCelsiusFromEntries:entries];
+    snap.cpuAverageCelsius = cpuAvg;
+    snap.cpuMaxCelsius = cpuMax;
 
     _isSampling = NO;
 

@@ -91,6 +91,19 @@ static void testSensorCatalog(void) {
         if ([e.rawKey isEqualToString:@"UnknownSensorX"]) foundUnknown = YES;
     }
     CHECK(foundUnknown, "Unknown sensor preserved in catalog");
+
+    // Smoothed CPU average & max across alternating full & representative scans:
+    // Full scan: fullAvg=48.6, repAvg=50.0, fullMax=51.0, repMax=50.5
+    double fullAvg = 48.6, repBaseAvg = 50.0;
+    double fullMax = 51.0, repBaseMax = 50.5;
+    // Constant temp -> no jump between full and rep scans
+    CHECK_NEAR(FanlineComputeSmoothedAverage(fullAvg, repBaseAvg, 50.0), 48.6, 0.001, "smoothed avg constant");
+    CHECK_NEAR(FanlineComputeSmoothedMax(fullMax, repBaseMax, 50.5), 51.0, 0.001, "smoothed max constant");
+    // Steady +1.0C rise -> +1.0C rise, no jump
+    CHECK_NEAR(FanlineComputeSmoothedAverage(fullAvg, repBaseAvg, 51.0), 49.6, 0.001, "smoothed avg steady +1C");
+    CHECK_NEAR(FanlineComputeSmoothedAverage(fullAvg, repBaseAvg, 52.0), 50.6, 0.001, "smoothed avg steady +2C");
+    // Max never drops below current representative max
+    CHECK_NEAR(FanlineComputeSmoothedMax(49.0, 50.0, 52.0), 52.0, 0.001, "smoothed max >= repMaxNow");
 }
 
 static void testHelperSafetyClamp(void) {
