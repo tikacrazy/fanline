@@ -196,12 +196,15 @@ static void testHardwareProbe(void) {
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
+        BOOL unitOnly = (argc > 1 && strcmp(argv[1], "--unit-only") == 0);
         testSMCDecode();
         testSensorCatalog();
         testHelperSafetyClamp();
         testFanCurve();
         testThermalProtection();
-        testHardwareProbe();
+        if (!unitOnly) {
+            testHardwareProbe();
+        }
 
         if (sFailures == 0) {
             printf("✅ All F1 tests passed.\n");

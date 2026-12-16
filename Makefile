@@ -6,7 +6,7 @@ DIST_DIR     = dist
 DIST_ZIP     = $(DIST_DIR)/$(APP_NAME)-$(VERSION).zip
 INSTALL_PATH = /Applications/$(APP_NAME).app
 
-.PHONY: all build run stop install uninstall dist clean status version probe test help
+.PHONY: all build run stop install uninstall dist clean status version probe test test-unit help
 
 all: build
 
@@ -58,6 +58,14 @@ test:
 		src/FanController.m src/ConflictDetector.m src/HelperClient.m src/SensorMonitor.m src/Prefs.m \
 		-o $(BUILD_DIR)/test_runner
 	@$(BUILD_DIR)/test_runner
+
+test-unit:
+	@mkdir -p $(BUILD_DIR)
+	@clang -fobjc-arc -O2 -Wall -mmacosx-version-min=14.0 -framework Cocoa -framework IOKit -framework ServiceManagement -Isrc \
+		tests/test_main.m src/SMC.m src/HIDSensors.m src/SensorCatalog.m src/FanSafety.m src/FanCurve.m \
+		src/FanController.m src/ConflictDetector.m src/HelperClient.m src/SensorMonitor.m src/Prefs.m \
+		-o $(BUILD_DIR)/test_runner
+	@$(BUILD_DIR)/test_runner --unit-only
 
 help:
 	@echo "make           Build $(APP_NAME).app into $(BUILD_DIR)/"

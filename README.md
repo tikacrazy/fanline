@@ -11,11 +11,13 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.2-EA580C?style=flat-square" alt="version 1.0.2" />
+  <img src="https://img.shields.io/badge/version-1.0.3-EA580C?style=flat-square" alt="version 1.0.3" />
   <img src="https://img.shields.io/badge/macOS-14%2B-111827?style=flat-square&logo=apple" alt="macOS 14+" />
   <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-0EA5E9?style=flat-square" alt="Universal" />
   <img src="https://img.shields.io/badge/license-MIT-22C55E?style=flat-square" alt="MIT license" />
 </p>
+
+<p align="center"><img src="docs/screenshot.png" width="330" alt="Fanline popover showing fan speed and grouped temperatures" /></p>
 
 ## Why Fanline?
 

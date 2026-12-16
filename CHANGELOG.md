@@ -2,6 +2,14 @@
 
 All notable changes to Fanline will be documented in this file.
 
+## [1.0.3] - 2026-12-16
+
+### Fixed
+- Smoothed CPU average and max temperature estimates between 10-second full CPU sweeps using offset tracking from representative sensors (`PMU tdie1`, `PMU tdie8`), eliminating 1–2°C jumps every 10 seconds.
+
+### Added
+- Added `.github/workflows/build.yml` CI workflow (`make dist` + `make test-unit`) and `docs/screenshot.png` for the project page.
+
 ## [1.0.2] - 2026-12-16
 
 ### Fixed
