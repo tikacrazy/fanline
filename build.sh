@@ -35,7 +35,7 @@ clang -fobjc-arc -O2 -Wall \
     -o "$MACOS_DIR/$APP_NAME"
 
 echo "==> [2/4] Compiling $HELPER_ID"
-clang -fobjc-arc -O2 -Wall \
+clang -fobjc-arc -O2 -Wall -DFANLINE_ENABLE_SMC_WRITE=1 \
     "${ARCH_FLAGS[@]}" \
     -mmacosx-version-min=14.0 \
     -framework Foundation \
