@@ -2,6 +2,7 @@
 #import "SMC.h"
 #import "HIDSensors.h"
 #import "SensorCatalog.h"
+#import "FanSafety.h"
 #include <math.h>
 #include <assert.h>
 
@@ -90,6 +91,27 @@ static void testSensorCatalog(void) {
     CHECK(foundUnknown, "Unknown sensor preserved in catalog");
 }
 
+static void testHelperSafetyClamp(void) {
+    double outRPM = 0;
+
+    // Below min -> clamped to min
+    CHECK(FanlineValidateAndClampFanRPM(0, 1, 1000.0, 4900.0, 200.0, &outRPM), "clamp below min valid");
+    CHECK_NEAR(outRPM, 1000.0, 0.001, "clamp below min -> 1000");
+
+    // Above max -> clamped to max
+    CHECK(FanlineValidateAndClampFanRPM(0, 1, 1000.0, 4900.0, 99999.0, &outRPM), "clamp above max valid");
+    CHECK_NEAR(outRPM, 4900.0, 0.001, "clamp above max -> 4900");
+
+    // In range -> preserved
+    CHECK(FanlineValidateAndClampFanRPM(0, 1, 1000.0, 4900.0, 2500.0, &outRPM), "in range valid");
+    CHECK_NEAR(outRPM, 2500.0, 0.001, "in range -> 2500");
+
+    // Out-of-bounds fan index -> rejected
+    CHECK(!FanlineValidateAndClampFanRPM(-1, 1, 1000.0, 4900.0, 2000.0, &outRPM), "negative fan index rejected");
+    CHECK(!FanlineValidateAndClampFanRPM(1, 1, 1000.0, 4900.0, 2000.0, &outRPM), "fan index >= count rejected");
+    CHECK(!FanlineValidateAndClampFanRPM(0, 0, 1000.0, 4900.0, 2000.0, &outRPM), "zero fan count rejected");
+}
+
 static void testHardwareProbe(void) {
     SMCConnection *smc = [SMCConnection open];
     CHECK(smc != nil, "AppleSMC open");
@@ -110,6 +132,7 @@ int main(int argc, const char *argv[]) {
     @autoreleasepool {
         testSMCDecode();
         testSensorCatalog();
+        testHelperSafetyClamp();
         testHardwareProbe();
 
         if (sFailures == 0) {
