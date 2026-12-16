@@ -3,7 +3,8 @@
 NS_ASSUME_NONNULL_BEGIN
 
 #define FANLINE_HELPER_MACH_SERVICE @"io.github.tikacrazy.fanline.helper"
-#define FANLINE_HELPER_VERSION 1
+// Bump this version whenever helper/, SMC.m, FanSafety.m, or helper build flags change.
+#define FANLINE_HELPER_VERSION 2
 
 @protocol FanlineHelperProtocol <NSObject>
 

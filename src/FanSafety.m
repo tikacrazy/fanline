@@ -36,3 +36,8 @@ BOOL FanlineShouldClearGlobalTestKeyOnAuto(NSMutableIndexSet *manualFans, NSInte
     }
     return (manualFans.count == 0);
 }
+
+BOOL FanlineHelperNeedsUpdate(NSInteger reportedVersion, NSInteger expectedVersion, BOOL responded) {
+    if (!responded) return YES;
+    return (reportedVersion < expectedVersion);
+}

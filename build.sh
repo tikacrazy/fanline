@@ -48,6 +48,11 @@ clang -fobjc-arc -O2 -Wall -DFANLINE_ENABLE_SMC_WRITE=1 \
     "$PROJECT_DIR/src/FanSafety.m" \
     -o "$LAUNCH_SERVICES_DIR/$HELPER_ID"
 
+if ! nm "$LAUNCH_SERVICES_DIR/$HELPER_ID" | grep -q "writeDouble:forKey:"; then
+    echo "❌ Error: $HELPER_ID is missing SMC write symbols (FANLINE_ENABLE_SMC_WRITE not enabled)." >&2
+    exit 1
+fi
+
 cat > "$LAUNCH_DAEMONS_DIR/$HELPER_ID.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

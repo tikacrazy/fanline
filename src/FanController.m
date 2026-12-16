@@ -63,6 +63,7 @@ NSString * const FanlineThermalProtectionTriggeredNotification = @"FanlineTherma
 @property (nonatomic, assign, readwrite) BOOL thermalProtectionTriggered;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *lastSentRPM;
 @property (nonatomic, assign) BOOL started;
+@property (nonatomic, assign) BOOL didPromptHelperUpdate;
 @end
 
 @implementation FanController
@@ -223,7 +224,24 @@ NSString * const FanlineThermalProtectionTriggeredNotification = @"FanlineTherma
 
 - (void)applyConfig:(FanConfig *)cfg snapshot:(nullable SensorSnapshot *)snap force:(BOOL)force {
     if (_conflictingAppName) return;
-    if ([HelperClient sharedClient].status != FanlineHelperStatusRunning) return;
+    FanlineHelperStatus helperStatus = [HelperClient sharedClient].status;
+    if (helperStatus != FanlineHelperStatusRunning) {
+        if (helperStatus == FanlineHelperStatusNeedsUpdate &&
+            cfg.mode != FanControlModeAuto &&
+            !_didPromptHelperUpdate) {
+            _didPromptHelperUpdate = YES;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                NSAlert *alert = [[NSAlert alloc] init];
+                alert.alertStyle = NSAlertStyleInformational;
+                alert.messageText = L(@"Fan Driver Update Required");
+                alert.informativeText = L(@"Your installed fan helper is outdated and cannot control fans. Open Settings → Fan Control and click Update Fan Helper…");
+                [alert addButtonWithTitle:L(@"OK")];
+                [NSApp activateIgnoringOtherApps:YES];
+                [alert runModal];
+            });
+        }
+        return;
+    }
 
     if (cfg.mode == FanControlModeAuto) {
         if (force) {

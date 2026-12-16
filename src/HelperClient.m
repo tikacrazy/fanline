@@ -1,5 +1,6 @@
 #import "HelperClient.h"
 #import "HelperProtocol.h"
+#import "FanSafety.h"
 #import <ServiceManagement/ServiceManagement.h>
 
 NSString * const FanlineHelperStatusDidChangeNotification = @"FanlineHelperStatusDidChangeNotification";
@@ -127,7 +128,7 @@ static NSString * const kInstalledPlistPath = @"/Library/LaunchDaemons/io.github
             if (completed) return;
             completed = YES;
             [conn invalidate];
-            if (version < FANLINE_HELPER_VERSION) {
+            if (FanlineHelperNeedsUpdate(version, FANLINE_HELPER_VERSION, YES)) {
                 [self updateStatus:FanlineHelperStatusNeedsUpdate];
             } else {
                 [self updateStatus:FanlineHelperStatusRunning];

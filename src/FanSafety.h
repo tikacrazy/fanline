@@ -18,4 +18,7 @@ void FanlineMarkFanManual(NSMutableIndexSet *manualFans, NSInteger fanIndex);
 /// (meaning it is safe to clear the global Ftst key).
 BOOL FanlineShouldClearGlobalTestKeyOnAuto(NSMutableIndexSet *manualFans, NSInteger fanIndex);
 
+/// Pure helper version comparison: returns YES if helper did not respond or reportedVersion < expectedVersion.
+BOOL FanlineHelperNeedsUpdate(NSInteger reportedVersion, NSInteger expectedVersion, BOOL responded);
+
 NS_ASSUME_NONNULL_END

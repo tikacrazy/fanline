@@ -127,6 +127,11 @@ static void testHelperSafetyClamp(void) {
     // 3. Fan 1 -> Auto: last manual fan cleared, NOW clear Ftst
     CHECK(FanlineShouldClearGlobalTestKeyOnAuto(manualFans, 1), "fan 1 auto -> clear Ftst when empty");
     CHECK(manualFans.count == 0, "manual fan set is empty");
+
+    // Helper version check:
+    CHECK(FanlineHelperNeedsUpdate(1, 2, YES), "helper version 1 < 2 needs update");
+    CHECK(!FanlineHelperNeedsUpdate(2, 2, YES), "helper version 2 == 2 is up to date");
+    CHECK(FanlineHelperNeedsUpdate(0, 2, NO), "unresponsive helper needs update");
 }
 
 static void testFanCurve(void) {

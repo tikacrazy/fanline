@@ -180,6 +180,10 @@
         NSTextField *reasonLbl = [self makeLabel:msg size:11.0 weight:NSFontWeightRegular color:[NSColor systemOrangeColor]];
         reasonLbl.maximumNumberOfLines = 2;
         [rows addObject:reasonLbl];
+    } else if ([HelperClient sharedClient].status == FanlineHelperStatusNeedsUpdate) {
+        NSTextField *reasonLbl = [self makeLabel:L(@"Read-only: update fan driver in Settings to control fans.") size:11.0 weight:NSFontWeightRegular color:[NSColor systemOrangeColor]];
+        reasonLbl.maximumNumberOfLines = 2;
+        [rows addObject:reasonLbl];
     } else if (!helperOK) {
         NSTextField *reasonLbl = [self makeLabel:L(@"Read-only: install fan helper in Settings to control fans.") size:11.0 weight:NSFontWeightRegular color:[NSColor secondaryLabelColor]];
         reasonLbl.maximumNumberOfLines = 2;
