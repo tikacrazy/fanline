@@ -1,9 +1,11 @@
 #import "AppDelegate.h"
-#import "Localization.h"
+#import "Prefs.h"
+#import "SensorMonitor.h"
+#import "StatusItemController.h"
 #import "UpdateChecker.h"
 
 @interface AppDelegate ()
-@property (nonatomic, strong) NSStatusItem *statusItem;
+@property (nonatomic, strong) StatusItemController *statusController;
 @property (nonatomic, strong) UpdateChecker *updateChecker;
 @end
 
@@ -11,25 +13,25 @@
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    [FanlinePrefs registerDefaults];
 
     self.updateChecker = [[UpdateChecker alloc] initWithRepository:@"tikacrazy/fanline" defaultsPrefix:@"Fanline"];
+    self.statusController = [[StatusItemController alloc] init];
 
-    self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
-    NSImage *img = [NSImage imageWithSystemSymbolName:@"fan" accessibilityDescription:@"Fanline"];
-    if (!img) {
-        img = [NSImage imageWithSystemSymbolName:@"thermometer.medium" accessibilityDescription:@"Fanline"];
-    }
-    if (img) {
-        [img setTemplate:YES];
-        self.statusItem.button.image = img;
-    } else {
-        self.statusItem.button.title = @"Fanline";
-    }
+    __weak typeof(self) weakSelf = self;
+    self.statusController.onCheckForUpdates = ^{
+        [weakSelf.updateChecker checkNow];
+    };
 
-    NSMenu *menu = [[NSMenu alloc] init];
-    NSMenuItem *quitItem = [[NSMenuItem alloc] initWithTitle:L(@"Quit Fanline") action:@selector(terminate:) keyEquivalent:@"q"];
-    [menu addItem:quitItem];
-    self.statusItem.menu = menu;
+    [[SensorMonitor sharedMonitor] start];
+
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:FanlineCheckForUpdatesKey]) {
+        [self.updateChecker checkInBackgroundIfDue];
+    }
+}
+
+- (void)applicationWillTerminate:(NSNotification *)notification {
+    [[SensorMonitor sharedMonitor] stop];
 }
 
 @end
