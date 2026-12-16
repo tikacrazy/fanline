@@ -23,3 +23,16 @@ BOOL FanlineValidateAndClampFanRPM(NSInteger fanIndex,
     *outClampedRPM = clamped;
     return YES;
 }
+
+void FanlineMarkFanManual(NSMutableIndexSet *manualFans, NSInteger fanIndex) {
+    if (!manualFans || fanIndex < 0) return;
+    [manualFans addIndex:(NSUInteger)fanIndex];
+}
+
+BOOL FanlineShouldClearGlobalTestKeyOnAuto(NSMutableIndexSet *manualFans, NSInteger fanIndex) {
+    if (!manualFans) return YES;
+    if (fanIndex >= 0) {
+        [manualFans removeIndex:(NSUInteger)fanIndex];
+    }
+    return (manualFans.count == 0);
+}

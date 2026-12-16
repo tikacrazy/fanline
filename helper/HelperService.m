@@ -10,7 +10,7 @@
 @property (nonatomic, strong) SMCConnection *smc;
 @property (nonatomic, strong) NSTimer *watchdogTimer;
 @property (nonatomic, assign) NSTimeInterval lastHeartbeat;
-@property (nonatomic, assign) BOOL anyManualActive;
+@property (nonatomic, strong) NSMutableIndexSet *manualFanIndices;
 @property (nonatomic, assign) NSInteger activeConnections;
 @end
 
@@ -44,8 +44,13 @@ static void PowerCallback(void *refCon, io_service_t service, natural_t messageT
         sSharedService = self;
         _smc = [SMCConnection open];
         _lastHeartbeat = [NSDate timeIntervalSinceReferenceDate];
+        _manualFanIndices = [NSMutableIndexSet indexSet];
     }
     return self;
+}
+
+- (BOOL)anyManualActive {
+    return self.manualFanIndices.count > 0;
 }
 
 - (void)start {
@@ -86,7 +91,7 @@ static void PowerCallback(void *refCon, io_service_t service, natural_t messageT
     }
     // Clear Ftst if present on Apple Silicon.
     [_smc writeDouble:0.0 forKey:@"Ftst"];
-    _anyManualActive = NO;
+    [self.manualFanIndices removeAllIndexes];
 }
 
 #pragma mark - NSXPCListenerDelegate
@@ -179,8 +184,9 @@ static void PowerCallback(void *refCon, io_service_t service, natural_t messageT
 
         if (!manual) {
             BOOL ok = [self.smc writeDouble:0.0 forKey:mdKey];
-            [self.smc writeDouble:0.0 forKey:@"Ftst"];
-            self.anyManualActive = NO;
+            if (FanlineShouldClearGlobalTestKeyOnAuto(self.manualFanIndices, index)) {
+                [self.smc writeDouble:0.0 forKey:@"Ftst"];
+            }
             if (reply) reply(ok, ok ? nil : @"Failed to reset fan mode.");
             return;
         }
@@ -194,7 +200,7 @@ static void PowerCallback(void *refCon, io_service_t service, natural_t messageT
         BOOL okMd = [self.smc writeDouble:1.0 forKey:mdKey];
         BOOL okTg = [self.smc writeDouble:clampedRPM forKey:tgKey];
         if (okMd && okTg) {
-            self.anyManualActive = YES;
+            FanlineMarkFanManual(self.manualFanIndices, index);
             if (reply) reply(YES, nil);
         } else {
             if (reply) reply(NO, @"Failed to write fan target RPM to SMC.");

@@ -112,6 +112,21 @@ static void testHelperSafetyClamp(void) {
     CHECK(!FanlineValidateAndClampFanRPM(-1, 1, 1000.0, 4900.0, 2000.0, &outRPM), "negative fan index rejected");
     CHECK(!FanlineValidateAndClampFanRPM(1, 1, 1000.0, 4900.0, 2000.0, &outRPM), "fan index >= count rejected");
     CHECK(!FanlineValidateAndClampFanRPM(0, 0, 1000.0, 4900.0, 2000.0, &outRPM), "zero fan count rejected");
+
+    // Multi-fan Ftst tracking:
+    // 1. Both fan 0 and fan 1 in manual mode
+    NSMutableIndexSet *manualFans = [NSMutableIndexSet indexSet];
+    FanlineMarkFanManual(manualFans, 0);
+    FanlineMarkFanManual(manualFans, 1);
+    CHECK(manualFans.count == 2, "2 fans in manual mode");
+
+    // 2. Fan 0 -> Auto: fan 1 still manual, do NOT clear Ftst yet
+    CHECK(!FanlineShouldClearGlobalTestKeyOnAuto(manualFans, 0), "fan 0 auto -> keep Ftst while fan 1 is manual");
+    CHECK([manualFans containsIndex:1] && manualFans.count == 1, "fan 1 remains manual");
+
+    // 3. Fan 1 -> Auto: last manual fan cleared, NOW clear Ftst
+    CHECK(FanlineShouldClearGlobalTestKeyOnAuto(manualFans, 1), "fan 1 auto -> clear Ftst when empty");
+    CHECK(manualFans.count == 0, "manual fan set is empty");
 }
 
 static void testFanCurve(void) {

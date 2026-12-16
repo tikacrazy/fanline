@@ -11,4 +11,11 @@ BOOL FanlineValidateAndClampFanRPM(NSInteger fanIndex,
                                    double requestedRPM,
                                    double * _Nonnull outClampedRPM);
 
+/// Records that fanIndex is in manual mode.
+void FanlineMarkFanManual(NSMutableIndexSet *manualFans, NSInteger fanIndex);
+
+/// Removes fanIndex from manualFans and returns YES if no fans remain in manual mode
+/// (meaning it is safe to clear the global Ftst key).
+BOOL FanlineShouldClearGlobalTestKeyOnAuto(NSMutableIndexSet *manualFans, NSInteger fanIndex);
+
 NS_ASSUME_NONNULL_END
