@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-EA580C?style=flat-square" alt="version 1.0.0" />
+  <img src="https://img.shields.io/badge/version-1.0.2-EA580C?style=flat-square" alt="version 1.0.2" />
   <img src="https://img.shields.io/badge/macOS-14%2B-111827?style=flat-square&logo=apple" alt="macOS 14+" />
   <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-0EA5E9?style=flat-square" alt="Universal" />
   <img src="https://img.shields.io/badge/license-MIT-22C55E?style=flat-square" alt="MIT license" />
@@ -68,8 +68,8 @@ sudo rm -f /Library/PrivilegedHelperTools/io.github.tikacrazy.fanline.helper \
 
 ## 🖥️ Tested Hardware
 
-- **Tested on:** Mac mini M4 (`Mac16,10`), macOS 26.2 (1 fan, 1000–4900 RPM). Verified temperature reading (CPU average & SSD), Fixed RPM (`2500` RPM), Automatic reset, out-of-range RPM clamping, and fail-safe reset on app kill (`kill -9`).
-- **Untested on Intel Macs:** SMC `fpe2`/`sp78` decoding is implemented for Intel Macs, but has not been verified on Intel hardware yet.
+- **Tested on:** Mac mini M4 (`Mac16,10`), macOS 26.2 (1 fan, 1000–4900 RPM). Verified temperature reading (CPU average & SSD), Fixed RPM (`2500` RPM), Sensor-based curve (`30–60°C`), Automatic reset, sleep/wake restoration, out-of-range RPM clamping, and fail-safe reset on app kill (`kill -9`).
+- **Untested on:** Intel Macs (SMC `fpe2`/`sp78` decoding is implemented but not verified on Intel hardware), and multi-fan Macs (multi-fan `Ftst` tracking is unit-tested).
 
 ## 🚀 Installation
 

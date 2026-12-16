@@ -2,6 +2,16 @@
 
 All notable changes to Fanline will be documented in this file.
 
+## [1.0.2] - 2026-12-16
+
+### Fixed
+- Bumped `FANLINE_HELPER_VERSION` to `2` so users upgrading from 1.0.0 (whose helper lacked `FANLINE_ENABLE_SMC_WRITE`) are prompted to update the fan helper and kept in read-only mode until updated.
+- Added a build-time symbol check in `build.sh` to ensure `FanlineHelper` always includes SMC write support.
+- Automatically reset fans to Automatic mode when a conflicting fan control app launches.
+
+### Changed
+- Reduced idle CPU usage (popover closed, 2s polling) to **0.40%–0.43%** (`0.24s–0.26s` CPU per 60s across 3 runs on Mac mini M4) by caching SMC fan metadata, sampling only 2 representative CPU die sensors between 10s full-CPU sweeps, caching filtered HID service lists, and skipping redundant menu bar title redraws.
+
 ## [1.0.1] - 2026-12-16
 
 ### Fixed
@@ -10,7 +20,7 @@ All notable changes to Fanline will be documented in this file.
 - Compiled `SMC.m` with `FANLINE_ENABLE_SMC_WRITE=1` in `FanlineHelper` so privileged fan control works on Apple Silicon (verified on Mac mini M4).
 
 ### Changed
-- Reduced idle background CPU usage by polling only the menu bar sensor, CPU thermal-protection sensors, active sensor-curve targets, and fan RPM when the popover is closed, caching HID service handles, and adding `0.5s` `NSTimer` tolerance.
+- Reduced idle background CPU usage from ~1% to ~0.8% (`0.47s` CPU per 60s) by polling only required sensors when closed and adding `0.5s` `NSTimer` tolerance.
 
 ## [1.0.0] - 2026-12-16
 

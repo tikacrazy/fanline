@@ -89,3 +89,6 @@
 "You have the latest version (%@)." = "Sie verwenden die neueste Version (%@).";
 "You have version %@. Download the new version from GitHub, then replace the app in your Applications folder." = "Sie haben Version %@. Laden Sie die neue Version von GitHub und ersetzen Sie die App im Programme-Ordner.";
 "max" = "max";
+"Read-only: update fan driver in Settings to control fans." = "Nur-Lesen: Treiber in den Einstellungen aktualisieren.";
+"Fan Driver Update Required" = "Treiber-Update erforderlich";
+"Your installed fan helper is outdated and cannot control fans. Open Settings → Fan Control and click Update Fan Helper…" = "Der installierte Treiber ist veraltet. Öffnen Sie Einstellungen → Lüftersteuerung und klicken Sie auf Lüftertreiber aktualisieren…";

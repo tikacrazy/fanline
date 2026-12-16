@@ -89,3 +89,6 @@
 "You have the latest version (%@)." = "Bạn đang dùng phiên bản mới nhất (%@).";
 "You have version %@. Download the new version from GitHub, then replace the app in your Applications folder." = "Bạn đang dùng bản %@. Tải bản mới từ GitHub rồi thay thế ứng dụng trong thư mục Ứng dụng.";
 "max" = "tối đa";
+"Read-only: update fan driver in Settings to control fans." = "Chỉ đọc: cập nhật trình điều khiển quạt trong Cài đặt để chỉnh quạt.";
+"Fan Driver Update Required" = "Cần cập nhật trình điều khiển quạt";
+"Your installed fan helper is outdated and cannot control fans. Open Settings → Fan Control and click Update Fan Helper…" = "Trình điều khiển quạt đang cài đã cũ và không thể chỉnh quạt. Hãy mở Cài đặt → Điều khiển quạt và bấm Cập nhật trình điều khiển quạt…";

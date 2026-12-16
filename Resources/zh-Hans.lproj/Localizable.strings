@@ -89,3 +89,6 @@
 "You have the latest version (%@)." = "您使用的是最新版本（%@）。";
 "You have version %@. Download the new version from GitHub, then replace the app in your Applications folder." = "当前版本为 %@。请从 GitHub 下载新版本并替换“应用程序”文件夹中的应用。";
 "max" = "最高";
+"Read-only: update fan driver in Settings to control fans." = "只读：请在设置中更新风扇驱动。";
+"Fan Driver Update Required" = "需要更新风扇驱动";
+"Your installed fan helper is outdated and cannot control fans. Open Settings → Fan Control and click Update Fan Helper…" = "当前安装的风扇驱动已过时，无法控制风扇。请打开 设置 → 风扇控制，点击“更新风扇驱动…”。";

@@ -194,7 +194,15 @@ NSString * const FanlineThermalProtectionTriggeredNotification = @"FanlineTherma
 
 - (void)onSensorsUpdated:(NSNotification *)note {
     NSString *prevConflict = _conflictingAppName;
-    _conflictingAppName = [ConflictDetector detectConflictingFanApp];
+    NSString *newConflict = [ConflictDetector detectConflictingFanApp];
+    if (prevConflict == nil && newConflict != nil) {
+        // Another fan control app just started: return fans to Auto before switching read-only.
+        if ([HelperClient sharedClient].status == FanlineHelperStatusRunning) {
+            [[HelperClient sharedClient] resetAllFansWithCompletion:nil];
+        }
+        [_lastSentRPM removeAllObjects];
+    }
+    _conflictingAppName = newConflict;
     if ((prevConflict == nil) != (_conflictingAppName == nil) ||
         (prevConflict && ![prevConflict isEqualToString:_conflictingAppName])) {
         [[NSNotificationCenter defaultCenter] postNotificationName:FanlineFanControllerDidUpdateNotification object:self];

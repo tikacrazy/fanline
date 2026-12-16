@@ -89,3 +89,6 @@
 "You have the latest version (%@)." = "最新バージョン（%@）をご利用中です。";
 "You have version %@. Download the new version from GitHub, then replace the app in your Applications folder." = "現在のバージョンは %@ です。GitHub から最新版をダウンロードし、アプリケーションフォルダに置き換えてください。";
 "max" = "最大";
+"Read-only: update fan driver in Settings to control fans." = "読み取り専用: 設定でドライバを更新してください。";
+"Fan Driver Update Required" = "ファンドライバの更新が必要です";
+"Your installed fan helper is outdated and cannot control fans. Open Settings → Fan Control and click Update Fan Helper…" = "インストール済みのドライバが古いため制御できません。設定 → ファン制御 から「ファンドライバを更新…」をクリックしてください。";
