@@ -2,6 +2,16 @@
 
 All notable changes to Fanline will be documented in this file.
 
+## [1.0.1] - 2026-12-16
+
+### Fixed
+- Multi-fan tracking in `FanlineHelper` (`NSMutableIndexSet`) so returning one fan to Automatic does not clear `Ftst` or stop heartbeat protection for other manual fans.
+- Safe `SIGTERM`/`SIGINT` handling in `FanlineHelper` using GCD `dispatch_source` instead of calling Objective-C inside a POSIX signal handler.
+- Compiled `SMC.m` with `FANLINE_ENABLE_SMC_WRITE=1` in `FanlineHelper` so privileged fan control works on Apple Silicon (verified on Mac mini M4).
+
+### Changed
+- Reduced idle background CPU usage by polling only the menu bar sensor, CPU thermal-protection sensors, active sensor-curve targets, and fan RPM when the popover is closed, caching HID service handles, and adding `0.5s` `NSTimer` tolerance.
+
 ## [1.0.0] - 2026-12-16
 
 ### Added

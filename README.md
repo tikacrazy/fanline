@@ -47,7 +47,7 @@ Fanline is built with multiple hardware safety layers:
 
 If you currently use **Macs Fan Control**:
 
-1. Open Macs Fan Control, set all fans back to **Automatic**, and quit the app.
+1. Open Macs Fan Control, set all fans back to **Automatic**, and quit Macs Fan Control **before** installing Fanline's fan helper.
 2. Move Macs Fan Control to the Trash.
 3. Remove its privileged helper using its built-in menu option, or remove its helper files manually with administrator privileges:
    ```bash
@@ -56,9 +56,19 @@ If you currently use **Macs Fan Control**:
               /Library/LaunchDaemons/com.crystalidea.macsfancontrol.smcwrite.plist
    ```
 
+### Uninstalling Fanline's helper manually
+
+If you removed `Fanline.app` before clicking **Uninstall Fan Helper…** in Settings, remove the helper manually:
+
+```bash
+sudo launchctl bootout system/io.github.tikacrazy.fanline.helper 2>/dev/null || true
+sudo rm -f /Library/PrivilegedHelperTools/io.github.tikacrazy.fanline.helper \
+           /Library/LaunchDaemons/io.github.tikacrazy.fanline.helper.plist
+```
+
 ## 🖥️ Tested Hardware
 
-- **Tested on:** Mac mini M4 (`Mac16,10`), macOS 26.2 (1 fan, Apple Silicon HID + SMC sensors).
+- **Tested on:** Mac mini M4 (`Mac16,10`), macOS 26.2 (1 fan, 1000–4900 RPM). Verified temperature reading (CPU average & SSD), Fixed RPM (`2500` RPM), Automatic reset, out-of-range RPM clamping, and fail-safe reset on app kill (`kill -9`).
 - **Untested on Intel Macs:** SMC `fpe2`/`sp78` decoding is implemented for Intel Macs, but has not been verified on Intel hardware yet.
 
 ## 🚀 Installation
