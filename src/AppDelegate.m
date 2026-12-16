@@ -4,6 +4,7 @@
 #import "FanController.h"
 #import "HelperClient.h"
 #import "StatusItemController.h"
+#import "SettingsWindowController.h"
 #import "UpdateChecker.h"
 
 @interface AppDelegate ()
@@ -21,6 +22,9 @@
     self.statusController = [[StatusItemController alloc] init];
 
     __weak typeof(self) weakSelf = self;
+    self.statusController.onOpenSettings = ^{
+        [[SettingsWindowController sharedController] showSettings];
+    };
     self.statusController.onCheckForUpdates = ^{
         [weakSelf.updateChecker checkNow];
     };
