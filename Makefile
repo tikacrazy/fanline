@@ -53,8 +53,10 @@ probe:
 
 test:
 	@mkdir -p $(BUILD_DIR)
-	@clang -fobjc-arc -O2 -Wall -mmacosx-version-min=14.0 -framework Foundation -framework IOKit -Isrc \
-		tests/test_main.m src/SMC.m src/HIDSensors.m src/SensorCatalog.m src/FanSafety.m -o $(BUILD_DIR)/test_runner
+	@clang -fobjc-arc -O2 -Wall -mmacosx-version-min=14.0 -framework Cocoa -framework IOKit -framework ServiceManagement -Isrc \
+		tests/test_main.m src/SMC.m src/HIDSensors.m src/SensorCatalog.m src/FanSafety.m src/FanCurve.m \
+		src/FanController.m src/ConflictDetector.m src/HelperClient.m src/SensorMonitor.m src/Prefs.m \
+		-o $(BUILD_DIR)/test_runner
 	@$(BUILD_DIR)/test_runner
 
 help:

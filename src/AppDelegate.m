@@ -1,6 +1,8 @@
 #import "AppDelegate.h"
 #import "Prefs.h"
 #import "SensorMonitor.h"
+#import "FanController.h"
+#import "HelperClient.h"
 #import "StatusItemController.h"
 #import "UpdateChecker.h"
 
@@ -23,6 +25,8 @@
         [weakSelf.updateChecker checkNow];
     };
 
+    [HelperClient sharedClient];
+    [[FanController sharedController] start];
     [[SensorMonitor sharedMonitor] start];
 
     if ([[NSUserDefaults standardUserDefaults] boolForKey:FanlineCheckForUpdatesKey]) {
@@ -31,6 +35,7 @@
 }
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
+    [[FanController sharedController] stop];
     [[SensorMonitor sharedMonitor] stop];
 }
 

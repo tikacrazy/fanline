@@ -3,6 +3,8 @@
 #import "HIDSensors.h"
 #import "SensorCatalog.h"
 #import "FanSafety.h"
+#import "FanCurve.h"
+#import "FanController.h"
 #include <math.h>
 #include <assert.h>
 
@@ -112,6 +114,37 @@ static void testHelperSafetyClamp(void) {
     CHECK(!FanlineValidateAndClampFanRPM(0, 0, 1000.0, 4900.0, 2000.0, &outRPM), "zero fan count rejected");
 }
 
+static void testFanCurve(void) {
+    // Below start -> minRPM
+    CHECK_NEAR(FanlineComputeCurveRPM(40.0, 50.0, 90.0, 1000.0, 4900.0), 1000.0, 0.01, "curve below start");
+    // At start -> minRPM
+    CHECK_NEAR(FanlineComputeCurveRPM(50.0, 50.0, 90.0, 1000.0, 4900.0), 1000.0, 0.01, "curve at start");
+    // Midpoint (70 is halfway between 50 and 90) -> 2950 RPM
+    CHECK_NEAR(FanlineComputeCurveRPM(70.0, 50.0, 90.0, 1000.0, 4900.0), 2950.0, 0.01, "curve midpoint");
+    // Above max -> maxRPM
+    CHECK_NEAR(FanlineComputeCurveRPM(98.0, 50.0, 90.0, 1000.0, 4900.0), 4900.0, 0.01, "curve above max");
+    // Inverted / equal thresholds (start >= max) must not divide by zero
+    CHECK_NEAR(FanlineComputeCurveRPM(75.0, 80.0, 80.0, 1000.0, 4900.0), 1000.0, 0.01, "curve start==max below");
+    CHECK_NEAR(FanlineComputeCurveRPM(85.0, 90.0, 80.0, 1000.0, 4900.0), 4900.0, 0.01, "curve start>max above");
+}
+
+static void testThermalProtection(void) {
+    FanController *fc = [[FanController alloc] init];
+    FanConfig *cfg = [fc configForFanIndex:0 defaultMinRPM:1000.0 maxRPM:4900.0];
+    cfg.mode = FanControlModeFixed;
+    cfg.fixedRPM = 3000.0;
+
+    // Sequence of temperatures: 75°C -> 92°C -> 100.5°C
+    CHECK(![fc evaluateThermalProtectionWithCPUMax:75.0], "75°C should not trip protection");
+    CHECK(cfg.mode == FanControlModeFixed, "still fixed at 75°C");
+
+    CHECK(![fc evaluateThermalProtectionWithCPUMax:92.0], "92°C should not trip protection");
+    CHECK(cfg.mode == FanControlModeFixed, "still fixed at 92°C");
+
+    CHECK([fc evaluateThermalProtectionWithCPUMax:100.5], "100.5°C must trip protection");
+    CHECK(cfg.mode == FanControlModeAuto, "fan returned to Auto after >=100°C");
+}
+
 static void testHardwareProbe(void) {
     SMCConnection *smc = [SMCConnection open];
     CHECK(smc != nil, "AppleSMC open");
@@ -133,6 +166,8 @@ int main(int argc, const char *argv[]) {
         testSMCDecode();
         testSensorCatalog();
         testHelperSafetyClamp();
+        testFanCurve();
+        testThermalProtection();
         testHardwareProbe();
 
         if (sFailures == 0) {

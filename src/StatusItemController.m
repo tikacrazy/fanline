@@ -1,5 +1,7 @@
 #import "StatusItemController.h"
 #import "SensorMonitor.h"
+#import "FanController.h"
+#import "HelperClient.h"
 #import "Prefs.h"
 #import "Localization.h"
 #include <math.h>
@@ -73,6 +75,57 @@
     return box;
 }
 
+- (void)onFanModeChanged:(NSSegmentedControl *)sender {
+    NSInteger fanIdx = sender.tag;
+    SMCFanInfo *fan = nil;
+    for (SMCFanInfo *f in _lastSnapshot.fans) {
+        if (f.index == fanIdx) { fan = f; break; }
+    }
+    double minRPM = fan ? fan.minRPM : 1000.0;
+    double maxRPM = fan ? fan.maxRPM : 5000.0;
+    FanConfig *cfg = [[FanController sharedController] configForFanIndex:fanIdx defaultMinRPM:minRPM maxRPM:maxRPM];
+    cfg.mode = (FanControlMode)sender.selectedSegment;
+    [[FanController sharedController] setConfig:cfg];
+    [self updateWithSnapshot:_lastSnapshot];
+}
+
+- (void)onFixedRPMChanged:(NSSlider *)sender {
+    NSInteger fanIdx = sender.tag;
+    FanConfig *cfg = [[FanController sharedController] configForFanIndex:fanIdx defaultMinRPM:sender.minValue maxRPM:sender.maxValue];
+    cfg.fixedRPM = round(sender.doubleValue);
+    [[FanController sharedController] setConfig:cfg];
+    [self updateWithSnapshot:_lastSnapshot];
+}
+
+- (void)onCurveSensorChanged:(NSPopUpButton *)sender {
+    NSInteger fanIdx = sender.tag;
+    NSString *key = sender.selectedItem.representedObject;
+    if (!key) return;
+    FanConfig *cfg = [[FanController sharedController] configForFanIndex:fanIdx defaultMinRPM:1000 maxRPM:5000];
+    cfg.sensorKey = key;
+    [[FanController sharedController] setConfig:cfg];
+    [self updateWithSnapshot:_lastSnapshot];
+}
+
+- (void)onCurveStartChanged:(NSStepper *)sender {
+    NSInteger fanIdx = sender.tag;
+    FanConfig *cfg = [[FanController sharedController] configForFanIndex:fanIdx defaultMinRPM:1000 maxRPM:5000];
+    cfg.startTempCelsius = sender.doubleValue;
+    if (cfg.maxTempCelsius <= cfg.startTempCelsius + 5.0) {
+        cfg.maxTempCelsius = cfg.startTempCelsius + 5.0;
+    }
+    [[FanController sharedController] setConfig:cfg];
+    [self updateWithSnapshot:_lastSnapshot];
+}
+
+- (void)onCurveMaxChanged:(NSStepper *)sender {
+    NSInteger fanIdx = sender.tag;
+    FanConfig *cfg = [[FanController sharedController] configForFanIndex:fanIdx defaultMinRPM:1000 maxRPM:5000];
+    cfg.maxTempCelsius = MAX(cfg.startTempCelsius + 5.0, sender.doubleValue);
+    [[FanController sharedController] setConfig:cfg];
+    [self updateWithSnapshot:_lastSnapshot];
+}
+
 - (NSView *)makeFanRow:(SMCFanInfo *)fan {
     NSView *card = [[NSView alloc] init];
     card.wantsLayer = YES;
@@ -81,8 +134,20 @@
     card.translatesAutoresizingMaskIntoConstraints = NO;
     [card.widthAnchor constraintEqualToConstant:306].active = YES;
 
+    FanController *fc = [FanController sharedController];
+    FanConfig *cfg = [fc configForFanIndex:fan.index defaultMinRPM:fan.minRPM maxRPM:fan.maxRPM];
+    NSString *conflict = fc.conflictingAppName;
+    BOOL helperOK = ([HelperClient sharedClient].status == FanlineHelperStatusRunning);
+    BOOL canControl = (conflict == nil && helperOK);
+
     NSTextField *nameLbl = [self makeLabel:fan.name size:12.5 weight:NSFontWeightSemibold color:[NSColor labelColor]];
-    NSString *modeStr = fan.isManual ? L(@"Manual") : L(@"Auto");
+    NSString *modeStr = L(@"Auto");
+    if (canControl) {
+        if (cfg.mode == FanControlModeFixed) modeStr = L(@"Fixed");
+        else if (cfg.mode == FanControlModeSensorBased) modeStr = L(@"Sensor");
+    } else if (fan.isManual) {
+        modeStr = L(@"Manual");
+    }
     NSString *rpmStr = [NSString stringWithFormat:@"%@ RPM · %@", [FanlinePrefs formatRPM:fan.actualRPM], modeStr];
     NSTextField *rpmLbl = [self makeLabel:rpmStr size:12.0 weight:NSFontWeightMedium color:[NSColor secondaryLabelColor]];
     rpmLbl.alignment = NSTextAlignmentRight;
@@ -99,15 +164,100 @@
     bar.doubleValue = MAX(fan.minRPM, MIN(fan.maxRPM, fan.actualRPM));
     bar.controlSize = NSControlSizeSmall;
 
-    NSString *rangeStr = [NSString stringWithFormat:@"%@ – %@ RPM",
-                          [FanlinePrefs formatRPM:fan.minRPM],
-                          [FanlinePrefs formatRPM:fan.maxRPM]];
-    NSTextField *rangeLbl = [self makeLabel:rangeStr size:10.5 weight:NSFontWeightRegular color:[NSColor tertiaryLabelColor]];
+    NSSegmentedControl *modeSeg = [NSSegmentedControl segmentedControlWithLabels:@[L(@"Auto"), L(@"Fixed"), L(@"Sensor")]
+                                                                   trackingMode:NSSegmentSwitchTrackingSelectOne
+                                                                         target:self
+                                                                         action:@selector(onFanModeChanged:)];
+    modeSeg.tag = fan.index;
+    modeSeg.controlSize = NSControlSizeSmall;
+    modeSeg.selectedSegment = canControl ? cfg.mode : FanControlModeAuto;
+    modeSeg.enabled = canControl;
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[topRow, bar, rangeLbl]];
+    NSMutableArray<NSView *> *rows = [NSMutableArray arrayWithObjects:topRow, bar, modeSeg, nil];
+
+    if (conflict) {
+        NSString *msg = [NSString stringWithFormat:L(@"Read-only: %@ is controlling fans."), conflict];
+        NSTextField *reasonLbl = [self makeLabel:msg size:11.0 weight:NSFontWeightRegular color:[NSColor systemOrangeColor]];
+        reasonLbl.maximumNumberOfLines = 2;
+        [rows addObject:reasonLbl];
+    } else if (!helperOK) {
+        NSTextField *reasonLbl = [self makeLabel:L(@"Read-only: install fan helper in Settings to control fans.") size:11.0 weight:NSFontWeightRegular color:[NSColor secondaryLabelColor]];
+        reasonLbl.maximumNumberOfLines = 2;
+        [rows addObject:reasonLbl];
+    } else if (cfg.mode == FanControlModeFixed) {
+        NSSlider *slider = [NSSlider sliderWithValue:MAX(fan.minRPM, MIN(fan.maxRPM, cfg.fixedRPM))
+                                           minValue:fan.minRPM
+                                           maxValue:(fan.maxRPM > fan.minRPM ? fan.maxRPM : fan.minRPM + 1.0)
+                                             target:self
+                                             action:@selector(onFixedRPMChanged:)];
+        slider.tag = fan.index;
+        slider.continuous = NO;
+        slider.controlSize = NSControlSizeSmall;
+        NSTextField *targetLbl = [self makeLabel:[NSString stringWithFormat:@"%@: %@ RPM", L(@"Target"), [FanlinePrefs formatRPM:cfg.fixedRPM]]
+                                            size:11.0
+                                          weight:NSFontWeightRegular
+                                           color:[NSColor secondaryLabelColor]];
+        [rows addObject:slider];
+        [rows addObject:targetLbl];
+    } else if (cfg.mode == FanControlModeSensorBased) {
+        NSPopUpButton *sensorPop = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+        sensorPop.controlSize = NSControlSizeSmall;
+        sensorPop.tag = fan.index;
+        sensorPop.target = self;
+        sensorPop.action = @selector(onCurveSensorChanged:);
+        NSArray<SensorEntry *> *sensors = _lastSnapshot.sensors ?: @[];
+        for (SensorEntry *e in sensors) {
+            if (e.group == SensorGroupCPU || e.group == SensorGroupGPU || e.group == SensorGroupSSD) {
+                NSMenuItem *it = [[NSMenuItem alloc] initWithTitle:e.displayName action:nil keyEquivalent:@""];
+                it.representedObject = e.rawKey;
+                [sensorPop.menu addItem:it];
+                if ([e.rawKey isEqualToString:cfg.sensorKey]) {
+                    [sensorPop selectItem:it];
+                }
+            }
+        }
+        if (sensorPop.numberOfItems == 0) {
+            NSMenuItem *it = [[NSMenuItem alloc] initWithTitle:L(@"CPU Die Average") action:nil keyEquivalent:@""];
+            it.representedObject = @"power_manager_die_average";
+            [sensorPop.menu addItem:it];
+        }
+
+        NSTextField *startLbl = [self makeLabel:[NSString stringWithFormat:@"%@: %@", L(@"Start"), [FanlinePrefs formatTemp:cfg.startTempCelsius]]
+                                           size:11.0 weight:NSFontWeightRegular color:[NSColor secondaryLabelColor]];
+        NSStepper *startStep = [[NSStepper alloc] init];
+        startStep.controlSize = NSControlSizeSmall;
+        startStep.minValue = 30.0;
+        startStep.maxValue = 90.0;
+        startStep.increment = 5.0;
+        startStep.doubleValue = cfg.startTempCelsius;
+        startStep.tag = fan.index;
+        startStep.target = self;
+        startStep.action = @selector(onCurveStartChanged:);
+
+        NSTextField *maxLbl = [self makeLabel:[NSString stringWithFormat:@"%@: %@", L(@"Max"), [FanlinePrefs formatTemp:cfg.maxTempCelsius]]
+                                         size:11.0 weight:NSFontWeightRegular color:[NSColor secondaryLabelColor]];
+        NSStepper *maxStep = [[NSStepper alloc] init];
+        maxStep.controlSize = NSControlSizeSmall;
+        maxStep.minValue = 40.0;
+        maxStep.maxValue = 100.0;
+        maxStep.increment = 5.0;
+        maxStep.doubleValue = cfg.maxTempCelsius;
+        maxStep.tag = fan.index;
+        maxStep.target = self;
+        maxStep.action = @selector(onCurveMaxChanged:);
+
+        NSStackView *curveRow = [NSStackView stackViewWithViews:@[startLbl, startStep, maxLbl, maxStep]];
+        curveRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+        curveRow.spacing = 4.0;
+
+        [rows addObject:sensorPop];
+        [rows addObject:curveRow];
+    }
+
+    NSStackView *stack = [NSStackView stackViewWithViews:rows];
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
-    stack.spacing = 4.0;
+    stack.spacing = 5.0;
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     [card addSubview:stack];
 
@@ -117,7 +267,8 @@
         [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:10],
         [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-10],
         [topRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
-        [bar.widthAnchor constraintEqualToAnchor:stack.widthAnchor]
+        [bar.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
+        [modeSeg.widthAnchor constraintEqualToAnchor:stack.widthAnchor]
     ]];
 
     return card;
